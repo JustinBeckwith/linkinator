@@ -85,6 +85,13 @@ describe('server', () => {
 		assert.strictEqual(await response.text(), 'Not Found');
 	});
 
+	it('should return a 400 for a path that is not valid percent-encoding', async () => {
+		// A '%' not followed by two hex digits (e.g. a link to "100%.html") cannot be decoded
+		const response = await undiciFetch(`${rootUrl}/100%.html`);
+		assert.strictEqual(response.status, 400);
+		assert.strictEqual(await response.text(), 'Bad Request');
+	});
+
 	it('should not leak filesystem details in 404 responses', async () => {
 		const url = `${rootUrl}/does/not/exist`;
 		const response = await undiciFetch(url);
