@@ -485,7 +485,10 @@ describe('linkinator', () => {
 		assert.ok(!results.passed);
 		const broken = results.links.filter((x) => x.state === LinkState.BROKEN);
 		assert.strictEqual(broken.length, 1);
-		assert.ok(broken[0].url.endsWith('/100%.html'));
+		assert.strictEqual(
+			broken[0].url,
+			path.join('test', 'fixtures', 'malformed-path', '100%.html'),
+		);
 		assert.strictEqual(broken[0].status, 400);
 	});
 
