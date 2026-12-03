@@ -480,6 +480,18 @@ describe('linkinator', () => {
 		assert.strictEqual(results.links.length, 4);
 	});
 
+	it('should report a local link with a stray % as broken instead of crashing', async () => {
+		const results = await check({ path: 'test/fixtures/malformed-path' });
+		assert.ok(!results.passed);
+		const broken = results.links.filter((x) => x.state === LinkState.BROKEN);
+		assert.strictEqual(broken.length, 1);
+		assert.strictEqual(
+			broken[0].url,
+			path.join('test', 'fixtures', 'malformed-path', '100%.html'),
+		);
+		assert.strictEqual(broken[0].status, 400);
+	});
+
 	it('should handle fetch exceptions', async () => {
 		const mockPool = mockAgent.get('http://example.invalid');
 		mockPool
