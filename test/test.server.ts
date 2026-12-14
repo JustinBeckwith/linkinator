@@ -117,6 +117,20 @@ describe('server', () => {
 		assert.strictEqual(data, contents);
 	});
 
+	it('should render markdown requested with a query string', async () => {
+		const plain = await undiciFetch(`${rootUrl}/readme.md`);
+		const withQuery = await undiciFetch(`${rootUrl}/readme.md?plain=1`);
+		const expectedContentType = 'text/html; charset=UTF-8';
+		assert.strictEqual(plain.headers.get('content-type'), expectedContentType);
+		assert.strictEqual(
+			withQuery.headers.get('content-type'),
+			expectedContentType,
+		);
+		const data = await withQuery.text();
+		assert.strictEqual(data, await plain.text());
+		assert.ok(data.includes('<a href="test.html">'));
+	});
+
 	it('should ignore query strings in a directory', async () => {
 		const url = `${rootUrl}/?a=b`;
 		const response = await undiciFetch(url);
