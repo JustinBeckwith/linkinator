@@ -30,6 +30,10 @@ const cli = meow(
 		--concurrency
 			The number of connections to make simultaneously. Defaults to 100.
 
+		--host-concurrency
+			The maximum number of concurrent connections to make per host.
+			Works together with --concurrency.
+
 		--config
 			Path to the config file to use. Looks for \`linkinator.config.json\` by default.
 
@@ -152,6 +156,7 @@ const cli = meow(
 		flags: {
 			config: { type: 'string' },
 			concurrency: { type: 'number' },
+			hostConcurrency: { type: 'number' },
 			recurse: { type: 'boolean', shortFlag: 'r' },
 			sitemap: { type: 'boolean' },
 			sitemapUrl: { type: 'string', isMultiple: true },
@@ -374,6 +379,7 @@ async function main() {
 		checkCss: flags.checkCss,
 		checkFragments: flags.checkFragments,
 		concurrency: Number(flags.concurrency),
+		hostConcurrency: flags.hostConcurrency,
 		serverRoot: flags.serverRoot,
 		directoryListing: flags.directoryListing,
 		cleanUrls: flags.cleanUrls,

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { assert, describe, expect, it } from 'vitest';
-import { findCommonPathRoot } from '../src/options.js';
+import { findCommonPathRoot, processOptions } from '../src/options.js';
 
 describe('options', () => {
 	it('finds the common root when one absolute path is an ancestor', async () => {
@@ -22,4 +22,15 @@ describe('options', () => {
 			),
 		).rejects.toThrow(/same filesystem/);
 	});
+
+	for (const hostConcurrency of [0, -1, 1.5, Number.NaN]) {
+		it(`rejects invalid hostConcurrency: ${hostConcurrency}`, async () => {
+			await expect(
+				processOptions({
+					path: 'https://example.com',
+					hostConcurrency,
+				}),
+			).rejects.toThrow(/positive integer/);
+		});
+	}
 });
