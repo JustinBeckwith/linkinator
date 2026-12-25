@@ -77,6 +77,10 @@ $ linkinator LOCATIONS [ --arguments ]
     --concurrency
           The number of connections to make simultaneously. Defaults to 100.
 
+    --host-concurrency
+          The maximum number of concurrent connections to make per host.
+          Works together with --concurrency.
+
     --config
         Path to the config file to use. Looks for `linkinator.config.json` by default.
 
@@ -431,6 +435,7 @@ Asynchronous method that runs a site wide scan. Options come in the form of an o
 
 - `path` (string|string[]) - A fully qualified path to the url to be scanned, or the path(s) to the directory on disk that contains files to be scanned. *required*.
 - `concurrency` (number) -  The number of connections to make simultaneously. Defaults to 100.
+- `hostConcurrency` (number) - The maximum number of concurrent connections to make per host. Works together with `concurrency`.
 - `port` (number) - When the `path` is provided as a local path on disk, the `port` on which to start the temporary web server.  Defaults to a random high range order port.
 - `recurse` (boolean) - By default, all scans are shallow.  Only the top level links on the requested page will be scanned.  By setting `recurse` to `true`, the crawler will follow all links on the page, and continue scanning links **on the same domain** for as long as it can go. Results are cached, so no worries about loops.
 - `sitemap` (boolean|string|string[]) - Use sitemap page URLs as initial crawl targets. Set to `true` to load `/sitemap.xml` from each HTTP `path`, or provide one or more explicit sitemap URLs. Sitemap indexes are followed recursively; combine with `recurse` to discover additional same-domain pages from those targets.

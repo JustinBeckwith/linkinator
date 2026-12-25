@@ -107,6 +107,31 @@ describe('cli', () => {
 		}
 	});
 
+	it('should support --host-concurrency and reject invalid values', async () => {
+		const ok = await execa(node, [
+			linkinator,
+			'test/fixtures/markdown/README.md',
+			'--concurrency',
+			'4',
+			'--host-concurrency',
+			'1',
+		]);
+		assert.match(ok.stderr, /Successfully scanned/);
+
+		const bad = await execa(
+			node,
+			[
+				linkinator,
+				'test/fixtures/markdown/README.md',
+				'--host-concurrency',
+				'0',
+			],
+			{ reject: false },
+		);
+		assert.strictEqual(bad.exitCode, 1);
+		assert.match(bad.stderr, /hostConcurrency/);
+	});
+
 	it('should reject conflicting sitemap CLI flags', async () => {
 		const response = await execa(
 			node,

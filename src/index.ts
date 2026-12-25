@@ -154,56 +154,100 @@ async function mapConcurrently<T, R>(
 
 class RequestLimiter {
 	private active = 0;
-	private readonly waiters: Array<() => void> = [];
+	private readonly activeByKey = new Map<string, number>();
+	private readonly waiters: Array<{ key?: string; resolve: () => void }> = [];
 
-	constructor(private readonly concurrency: number) {}
+	constructor(
+		private readonly concurrency: number,
+		private readonly hostConcurrency?: number,
+	) {}
 
-	private async acquire(signal: AbortSignal) {
-		signal.throwIfAborted();
+	private canAcquire(key?: string): boolean {
 		if (this.active >= this.concurrency) {
+			return false;
+		}
+		if (this.hostConcurrency === undefined || key === undefined) {
+			return true;
+		}
+		return (this.activeByKey.get(key) ?? 0) < this.hostConcurrency;
+	}
+
+	private incrementKey(key?: string) {
+		if (this.hostConcurrency === undefined || key === undefined) {
+			return;
+		}
+		this.activeByKey.set(key, (this.activeByKey.get(key) ?? 0) + 1);
+	}
+
+	private decrementKey(key?: string) {
+		if (this.hostConcurrency === undefined || key === undefined) {
+			return;
+		}
+		const remaining = (this.activeByKey.get(key) as number) - 1;
+		if (remaining === 0) {
+			this.activeByKey.delete(key);
+		} else {
+			this.activeByKey.set(key, remaining);
+		}
+	}
+
+	private async acquire(signal: AbortSignal, key?: string) {
+		signal.throwIfAborted();
+		if (!this.canAcquire(key)) {
 			await new Promise<void>((resolve, reject) => {
-				const onAvailable = () => {
-					signal.removeEventListener('abort', onAbort);
-					resolve();
+				const waiter = {
+					key,
+					resolve: () => {
+						signal.removeEventListener('abort', onAbort);
+						resolve();
+					},
 				};
 				const onAbort = () => {
-					const index = this.waiters.indexOf(onAvailable);
+					const index = this.waiters.indexOf(waiter);
 					if (index >= 0) {
 						this.waiters.splice(index, 1);
 						reject(signal.reason);
 					}
 				};
-				this.waiters.push(onAvailable);
+				this.waiters.push(waiter);
 				signal.addEventListener('abort', onAbort, { once: true });
 			});
 		} else {
 			this.active++;
+			this.incrementKey(key);
 		}
 	}
 
-	private release() {
-		const next = this.waiters.shift();
-		if (next) {
-			next();
-		} else {
-			this.active--;
+	private release(key?: string) {
+		this.active--;
+		this.decrementKey(key);
+		for (let i = 0; i < this.waiters.length; i++) {
+			const waiter = this.waiters[i];
+			if (this.canAcquire(waiter.key)) {
+				this.waiters.splice(i, 1);
+				this.active++;
+				this.incrementKey(waiter.key);
+				waiter.resolve();
+				i--;
+			}
 		}
 	}
 
 	async run<T>(
 		signal: AbortSignal,
 		operation: (pause: <R>(wait: () => Promise<R>) => Promise<R>) => Promise<T>,
+		key?: string,
 	): Promise<T> {
-		await this.acquire(signal);
+		await this.acquire(signal, key);
 		let acquired = true;
 		const pause = async <R>(wait: () => Promise<R>) => {
-			this.release();
+			this.release(key);
 			acquired = false;
 			try {
 				return await wait();
 			} finally {
 				if (!signal.aborted) {
-					await this.acquire(signal);
+					await this.acquire(signal, key);
 					acquired = true;
 				}
 				signal.throwIfAborted();
@@ -215,7 +259,7 @@ class RequestLimiter {
 			return await operation(pause);
 		} finally {
 			if (acquired) {
-				this.release();
+				this.release(key);
 			}
 		}
 	}
@@ -284,6 +328,11 @@ export class LinkChecker extends EventEmitter {
 	 * concurrency slot. The separate completion promise lets duplicate links
 	 * wait for the original check without starting that check eagerly.
 	 */
+	private getEffectiveHost(options: CrawlOptions): string {
+		return new URL(this.rewriteUrl(options.url.href, options.checkOptions))
+			.host;
+	}
+
 	private enqueueCrawl(options: CrawlOptions): Promise<void> {
 		let resolveCompletion: () => void;
 		const completion = new Promise<void>((resolve) => {
@@ -291,20 +340,25 @@ export class LinkChecker extends EventEmitter {
 		});
 
 		options.pendingChecks.set(options.url.href, completion);
-		options.queue.add(async () => {
-			try {
-				await this.runCrawl(options);
-			} finally {
-				resolveCompletion();
-			}
-		});
+		options.queue.add(
+			async () => {
+				try {
+					await this.runCrawl(options);
+				} finally {
+					resolveCompletion();
+				}
+			},
+			{ key: this.getEffectiveHost(options) },
+		);
 
 		return completion;
 	}
 
 	private runCrawl(options: CrawlOptions) {
-		return options.requestLimiter.run(options.signal, () =>
-			this.crawl(options),
+		return options.requestLimiter.run(
+			options.signal,
+			() => this.crawl(options),
+			this.getEffectiveHost(options),
 		);
 	}
 
@@ -373,8 +427,12 @@ export class LinkChecker extends EventEmitter {
 
 		const queue = new Queue({
 			concurrency: options.concurrency || 100,
+			hostConcurrency: options.hostConcurrency,
 		});
-		const requestLimiter = new RequestLimiter(options.concurrency || 100);
+		const requestLimiter = new RequestLimiter(
+			options.concurrency || 100,
+			options.hostConcurrency,
+		);
 		const runController = new AbortController();
 		const retry = Boolean(options_.retry);
 		const retryErrors = Boolean(options_.retryErrors);
@@ -523,6 +581,7 @@ export class LinkChecker extends EventEmitter {
 					const { baseUrl, sitemap, sourceUrl } = await requestLimiter.run(
 						combinedSignal,
 						(pause) => this.loadSitemap(url, options, combinedSignal, pause),
+						new URL(url).host,
 					);
 					for (const location of sitemap.locations) {
 						let resolvedLocation: string;
@@ -749,6 +808,7 @@ export class LinkChecker extends EventEmitter {
 					},
 					{
 						delay: timeout - Date.now(),
+						key: options.url.host,
 					},
 				);
 				return;
@@ -1373,8 +1433,16 @@ export class LinkChecker extends EventEmitter {
 			}
 
 			checks.push(
-				context.requestLimiter.run(context.signal, (pause) =>
-					this.cacheRemainingFragmentPage(context, url, requestOptions, pause),
+				context.requestLimiter.run(
+					context.signal,
+					(pause) =>
+						this.cacheRemainingFragmentPage(
+							context,
+							url,
+							requestOptions,
+							pause,
+						),
+					new URL(url).host,
 				),
 			);
 		}
@@ -1714,6 +1782,7 @@ export class LinkChecker extends EventEmitter {
 			},
 			{
 				delay: retryAfter - Date.now(),
+				key: options.url.host,
 			},
 		);
 		const retryDetails: RetryInfo = {
@@ -1763,6 +1832,7 @@ export class LinkChecker extends EventEmitter {
 			},
 			{
 				delay: retryAfter,
+				key: options.url.host,
 			},
 		);
 		const retryDetails: RetryInfo = {
