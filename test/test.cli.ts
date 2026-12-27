@@ -394,6 +394,29 @@ describe('cli', () => {
 		assert.match(combinedOutput, /\[\d+\]/);
 	});
 
+	it('should use the retry options from the config', async () => {
+		let requests = 0;
+		server = http.createServer((_request, response) => {
+			requests++;
+			response.writeHead(500).end();
+		});
+		await new Promise<void>((resolve) => server.listen(0, resolve));
+		const { port } = server.address() as AddressInfo;
+
+		await execa(
+			node,
+			[
+				linkinator,
+				`http://localhost:${port}`,
+				'--config',
+				'test/fixtures/config/retry-errors-config.json',
+			],
+			{ reject: false },
+		);
+
+		assert.strictEqual(requests, 2);
+	});
+
 	it('should allow passing a config', async () => {
 		const response = await execa(node, [
 			linkinator,
