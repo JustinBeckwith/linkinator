@@ -228,6 +228,11 @@ export async function getLinks(
 }
 
 function getBaseUrl(htmlBaseUrl: string, oldBaseUrl: string): string {
+	// Browsers ignore a <base href> that does not parse and keep the document URL.
+	if (!URL.canParse(htmlBaseUrl, oldBaseUrl)) {
+		return oldBaseUrl;
+	}
+
 	if (isAbsoluteUrl(htmlBaseUrl)) {
 		return htmlBaseUrl;
 	}

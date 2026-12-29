@@ -14,6 +14,8 @@ describe('link extraction regressions (#922)', () => {
 		['<base href=""><base href="/other/">', baseUrl],
 		['<base><base target="_self">', baseUrl],
 		['<base href><base href="/other/">', baseUrl],
+		['<base href="//"><base href="/other/">', baseUrl],
+		['<base href="https://"><base href="/other/">', baseUrl],
 		[
 			'<base href="../assets/"><base href="/ignored/">',
 			'https://example.com/assets/',
