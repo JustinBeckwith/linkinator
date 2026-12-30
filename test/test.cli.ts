@@ -193,6 +193,17 @@ describe('cli', () => {
 		assert.match(stderr, /scanned 2 links/);
 	});
 
+	it('should fail when a --skip pattern is not a valid regular expression', async () => {
+		const response = await execa(
+			node,
+			[linkinator, 'test/fixtures/basic', '--skip', '*.pdf'],
+			{ reject: false },
+		);
+		assert.strictEqual(response.exitCode, 1);
+		assert.match(stripAnsi(response.stderr), /Invalid pattern "\*\.pdf"/);
+		assert.notMatch(stripAnsi(response.stderr), /Successfully scanned/);
+	});
+
 	it('should provide CSV if asked nicely', async () => {
 		const response = await execa(node, [
 			linkinator,

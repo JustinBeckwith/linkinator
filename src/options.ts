@@ -88,6 +88,30 @@ export async function findCommonPathRoot(
 }
 
 /**
+ * Compile each skip pattern once up front. An invalid pattern would otherwise
+ * throw in the middle of the crawl, where the queue discards the error and the
+ * link goes missing from the results instead of being checked or reported.
+ */
+function validateSkipPatterns(
+	optionName: 'linksToSkip' | 'fragmentsToSkip',
+	patterns: CheckOptions['linksToSkip'] | CheckOptions['fragmentsToSkip'],
+) {
+	if (!Array.isArray(patterns)) {
+		return;
+	}
+	for (const pattern of patterns) {
+		try {
+			new RegExp(pattern);
+		} catch (error) {
+			throw new Error(
+				`Invalid pattern "${pattern}" in '${optionName}'. Skip patterns are regular expressions, not globs.`,
+				{ cause: error },
+			);
+		}
+	}
+}
+
+/**
  * Validate the provided flags all work with each other.
  * @param options CheckOptions passed in from the CLI (or API)
  */
@@ -133,6 +157,9 @@ export async function processOptions(
 			"'serverRoot' cannot be defined when the 'path' points to an HTTP endpoint.",
 		);
 	}
+
+	validateSkipPatterns('linksToSkip', options.linksToSkip);
+	validateSkipPatterns('fragmentsToSkip', options.fragmentsToSkip);
 
 	if (options.sitemap && !isUrlType) {
 		throw new Error("'sitemap' can only be used with HTTP paths.");
