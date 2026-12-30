@@ -12,6 +12,7 @@ export type StatusCodeAction = 'ok' | 'warn' | 'skip' | 'error';
 
 export type CheckOptions = {
 	concurrency?: number;
+	hostConcurrency?: number;
 	port?: number;
 	path: string | string[];
 	recurse?: boolean;
@@ -112,6 +113,13 @@ export async function processOptions(
 
 	// Default redirects to 'allow'
 	options.redirects = options.redirects ?? 'allow';
+
+	if (
+		options.hostConcurrency !== undefined &&
+		(!Number.isInteger(options.hostConcurrency) || options.hostConcurrency < 1)
+	) {
+		throw new Error("'hostConcurrency' must be a positive integer.");
+	}
 
 	// Ensure we do not mix http:// and file system paths.  The paths passed in
 	// must all be filesystem paths, or HTTP paths.

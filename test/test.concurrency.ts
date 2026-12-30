@@ -94,6 +94,177 @@ describe('concurrency', () => {
 		assert.strictEqual(maxActiveRequests, 3);
 	});
 
+	it('limits concurrent HTTP requests per host across multiple hosts', async () => {
+		const activeByHost = new Map<string, number>();
+		const maxByHost = new Map<string, number>();
+		let activeTotal = 0;
+		let maxTotal = 0;
+
+		const createSlowServer = (name: string) =>
+			http.createServer(async (_request, response) => {
+				const count = (activeByHost.get(name) ?? 0) + 1;
+				activeByHost.set(name, count);
+				maxByHost.set(name, Math.max(maxByHost.get(name) ?? 0, count));
+				activeTotal++;
+				maxTotal = Math.max(maxTotal, activeTotal);
+				try {
+					await new Promise((resolve) => setTimeout(resolve, 40));
+					response.writeHead(200, { 'content-type': 'text/plain' }).end();
+				} finally {
+					activeByHost.set(name, (activeByHost.get(name) ?? 1) - 1);
+					activeTotal--;
+				}
+			});
+
+		const serverA = createSlowServer('a');
+		const serverB = createSlowServer('b');
+		try {
+			await new Promise<void>((resolve, reject) => {
+				serverA.once('error', reject).listen(0, '127.0.0.1', resolve);
+			});
+			await new Promise<void>((resolve, reject) => {
+				serverB.once('error', reject).listen(0, '127.0.0.1', resolve);
+			});
+			const portA = (serverA.address() as AddressInfo).port;
+			const portB = (serverB.address() as AddressInfo).port;
+
+			const urls = [
+				...Array.from(
+					{ length: 4 },
+					(_, i) => `http://127.0.0.1:${portA}/${i}`,
+				),
+				...Array.from(
+					{ length: 4 },
+					(_, i) => `http://127.0.0.1:${portB}/${i}`,
+				),
+			];
+
+			const results = await check({
+				path: urls,
+				concurrency: 4,
+				hostConcurrency: 1,
+			});
+
+			assert.ok(results.passed);
+			assert.strictEqual(results.links.length, 8);
+			assert.strictEqual(maxByHost.get('a'), 1);
+			assert.strictEqual(maxByHost.get('b'), 1);
+			assert.strictEqual(maxTotal, 2);
+
+			activeByHost.clear();
+			maxByHost.clear();
+			activeTotal = 0;
+			maxTotal = 0;
+			const higherResults = await check({
+				path: urls,
+				concurrency: 4,
+				hostConcurrency: 2,
+			});
+			assert.ok(higherResults.passed);
+			assert.strictEqual(higherResults.links.length, 8);
+			assert.strictEqual(maxByHost.get('a'), 2);
+			assert.strictEqual(maxByHost.get('b'), 2);
+			assert.strictEqual(maxTotal, 4);
+		} finally {
+			await Promise.all([
+				new Promise<void>((resolve, reject) =>
+					serverA.close((error) => (error ? reject(error) : resolve())),
+				),
+				new Promise<void>((resolve, reject) =>
+					serverB.close((error) => (error ? reject(error) : resolve())),
+				),
+			]);
+		}
+	});
+
+	it('aborts queued sitemap waiters blocked by hostConcurrency when a sibling fails', async () => {
+		const failServer = http.createServer((_request, response) => {
+			response.writeHead(500).end('boom');
+		});
+		const slowServer = http.createServer(async (_request, response) => {
+			await new Promise((resolve) => setTimeout(resolve, 60));
+			response.setHeader('content-type', 'application/xml');
+			response.end('<urlset></urlset>');
+		});
+		try {
+			await new Promise<void>((resolve, reject) => {
+				failServer.once('error', reject).listen(0, '127.0.0.1', resolve);
+			});
+			await new Promise<void>((resolve, reject) => {
+				slowServer.once('error', reject).listen(0, '127.0.0.1', resolve);
+			});
+			const failOrigin = `http://127.0.0.1:${(failServer.address() as AddressInfo).port}`;
+			const slowOrigin = `http://127.0.0.1:${(slowServer.address() as AddressInfo).port}`;
+
+			let thrown: unknown;
+			try {
+				await check({
+					path: `${failOrigin}/`,
+					sitemap: [
+						`${slowOrigin}/slow.xml`,
+						`${slowOrigin}/waiting.xml`,
+						`${failOrigin}/fail.xml`,
+					],
+					concurrency: 3,
+					hostConcurrency: 1,
+				});
+			} catch (error) {
+				thrown = error;
+			}
+			assert.instanceOf(thrown, Error);
+			assert.match((thrown as Error).message, /500/);
+		} finally {
+			await Promise.all([
+				new Promise<void>((resolve, reject) =>
+					failServer.close((error) => (error ? reject(error) : resolve())),
+				),
+				new Promise<void>((resolve, reject) =>
+					slowServer.close((error) => (error ? reject(error) : resolve())),
+				),
+			]);
+		}
+	});
+
+	it('applies hostConcurrency to the rewritten target host', async () => {
+		let active = 0;
+		let maxActive = 0;
+
+		server = http.createServer(async (_request, response) => {
+			active++;
+			maxActive = Math.max(maxActive, active);
+			try {
+				await new Promise((resolve) => setTimeout(resolve, 35));
+				response.writeHead(200, { 'content-type': 'text/plain' }).end();
+			} finally {
+				active--;
+			}
+		});
+		await new Promise<void>((resolve, reject) => {
+			server?.once('error', reject).listen(0, '127.0.0.1', resolve);
+		});
+		const { port } = server.address() as AddressInfo;
+
+		const results = await check({
+			path: [
+				`http://host-one.invalid/1`,
+				`http://host-two.invalid/2`,
+				`http://host-three.invalid/3`,
+			],
+			concurrency: 3,
+			hostConcurrency: 1,
+			urlRewriteExpressions: [
+				{
+					pattern: /http:\/\/host-[a-z]+\.invalid/,
+					replacement: `http://127.0.0.1:${port}`,
+				},
+			],
+		});
+
+		assert.ok(results.passed);
+		assert.strictEqual(results.links.length, 3);
+		assert.strictEqual(maxActive, 1);
+	});
+
 	for (const status of [200, 404]) {
 		for (const concurrency of [1, 2, 5]) {
 			it(`drains duplicate reports and cycles with status ${status}, concurrency ${concurrency}`, async () => {

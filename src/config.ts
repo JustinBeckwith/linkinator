@@ -4,6 +4,7 @@ import process from 'node:process';
 
 export type Flags = {
 	concurrency?: number;
+	hostConcurrency?: number;
 	config?: string;
 	recurse?: boolean;
 	sitemap?: boolean | string | string[];

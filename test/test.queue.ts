@@ -169,6 +169,88 @@ describe('Queue', () => {
 		await Promise.all([queue.onIdle(), queue.onIdle()]);
 	});
 
+	it('limits concurrent work per key without blocking other keys', async () => {
+		vi.useFakeTimers();
+		try {
+			const queue = new Queue({ concurrency: 4, hostConcurrency: 1 });
+			const activeByKey = new Map<string, number>();
+			const maxByKey = new Map<string, number>();
+			let activeTotal = 0;
+			let maxTotal = 0;
+
+			const enqueue = (key?: string) => {
+				queue.add(
+					async () => {
+						activeTotal++;
+						maxTotal = Math.max(maxTotal, activeTotal);
+						if (key !== undefined) {
+							const count = (activeByKey.get(key) ?? 0) + 1;
+							activeByKey.set(key, count);
+							maxByKey.set(key, Math.max(maxByKey.get(key) ?? 0, count));
+						}
+						await new Promise((resolve) => setTimeout(resolve, 100));
+						if (key !== undefined) {
+							activeByKey.set(key, (activeByKey.get(key) ?? 1) - 1);
+						}
+						activeTotal--;
+					},
+					{ key },
+				);
+			};
+
+			enqueue('a');
+			enqueue('a');
+			enqueue('a');
+			enqueue('b');
+			enqueue(undefined);
+
+			const idle = queue.onIdle();
+			await vi.advanceTimersByTimeAsync(0);
+			// Only one 'a' may run, while 'b' and the unkeyed task run immediately
+			assert.strictEqual(maxByKey.get('a'), 1);
+			assert.strictEqual(maxByKey.get('b'), 1);
+			assert.strictEqual(maxTotal, 3);
+			// Remaining 'a' tasks wait for completion rather than busy-polling
+			assert.strictEqual(vi.getTimerCount(), 3);
+
+			await vi.runAllTimersAsync();
+			await idle;
+			assert.strictEqual(maxByKey.get('a'), 1);
+			assert.strictEqual(maxByKey.get('b'), 1);
+			assert.strictEqual(vi.getTimerCount(), 0);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('allows multiple tasks per key up to hostConcurrency', async () => {
+		vi.useFakeTimers();
+		try {
+			const queue = new Queue({ concurrency: 5, hostConcurrency: 2 });
+			let active = 0;
+			let maxActive = 0;
+
+			for (let i = 0; i < 4; i++) {
+				queue.add(
+					async () => {
+						active++;
+						maxActive = Math.max(maxActive, active);
+						await new Promise((resolve) => setTimeout(resolve, 50));
+						active--;
+					},
+					{ key: 'same-host' },
+				);
+			}
+
+			const idle = queue.onIdle();
+			await vi.runAllTimersAsync();
+			await idle;
+			assert.strictEqual(maxActive, 2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('drains a deterministic mix of delayed, nested, and failing work', async () => {
 		vi.useFakeTimers();
 		try {
