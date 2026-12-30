@@ -1,5 +1,20 @@
 # Changelog
 
+## [8.1.1](https://github.com/JustinBeckwith/linkinator/compare/linkinator-v8.1.0...linkinator-v8.1.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* answer 400 for request paths that are not valid percent-encoding ([#936](https://github.com/JustinBeckwith/linkinator/issues/936)) ([572dd08](https://github.com/JustinBeckwith/linkinator/commit/572dd0880a2a6f1b478b6cb01f6cae5400bb22ba)), refs [#935](https://github.com/JustinBeckwith/linkinator/issues/935)
+* avoid false broken links during URL extraction ([#933](https://github.com/JustinBeckwith/linkinator/issues/933)) ([14f3c10](https://github.com/JustinBeckwith/linkinator/commit/14f3c1026bbbe5bee00b733e1baeae215d844026))
+* **deps:** update dependency glob to v14 [security] ([#928](https://github.com/JustinBeckwith/linkinator/issues/928)) ([8955458](https://github.com/JustinBeckwith/linkinator/commit/895545864c368fa0d2027878481f6dbe596362cc))
+* **deps:** update dependency glob to v15 ([#934](https://github.com/JustinBeckwith/linkinator/issues/934)) ([e7ab767](https://github.com/JustinBeckwith/linkinator/commit/e7ab767f18fb8a8f63977d26b08dbeb43b50ad89))
+* enforce local static server root containment ([#932](https://github.com/JustinBeckwith/linkinator/issues/932)) ([8937f4a](https://github.com/JustinBeckwith/linkinator/commit/8937f4a4b56db258618452a21f75e4649c2b6291))
+* escape file names in the directory listing ([#924](https://github.com/JustinBeckwith/linkinator/issues/924)) ([e5b24ca](https://github.com/JustinBeckwith/linkinator/commit/e5b24caa95fa137e539d7a928202f95618db59e2))
+* keep duplicate link waits out of crawl slots ([#931](https://github.com/JustinBeckwith/linkinator/issues/931)) ([141393f](https://github.com/JustinBeckwith/linkinator/commit/141393f42c890d2444af479e6012dd0999537b9f))
+* propagate crawl failures and preserve skip regexes ([#950](https://github.com/JustinBeckwith/linkinator/issues/950)) ([b9eade7](https://github.com/JustinBeckwith/linkinator/commit/b9eade7e4d4eafe7dde6204219f3069c111c79f6))
+* reject skip patterns that are not valid regular expressions ([#947](https://github.com/JustinBeckwith/linkinator/issues/947)) ([12097f7](https://github.com/JustinBeckwith/linkinator/commit/12097f7cbcebb87914a65f50f8f4a9c3957359bf))
+
 ## [8.1.0](https://github.com/JustinBeckwith/linkinator/compare/linkinator-v8.0.4...linkinator-v8.1.0) (2026-08-27)
 
 
