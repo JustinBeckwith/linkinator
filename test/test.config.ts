@@ -1,5 +1,7 @@
 import { promises as fs } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { execa } from 'execa';
 import { assert, describe, expect, it } from 'vitest';
 import { type Flags, getConfig, parseSkipPatterns } from '../src/config.js';
 
@@ -201,6 +203,51 @@ describe('config', () => {
 			delete actualConfig.config;
 
 			assert.deepStrictEqual(actualConfig, expectedConfig);
+		});
+	});
+
+	describe('special characters in config file path', () => {
+		it('should import .mjs and .cjs config files whose path contains # and %20', async () => {
+			const tempRoot = await fs.mkdtemp(
+				path.join(os.tmpdir(), 'linkinator-cfg-'),
+			);
+			const specialDir = path.join(tempRoot, 'dir#1%20test');
+			const configModuleUrl = new URL('../build/src/config.js', import.meta.url)
+				.href;
+			try {
+				await fs.mkdir(specialDir, { recursive: true });
+				const mjsPath = path.join(specialDir, 'linkinator.config.mjs');
+				const cjsPath = path.join(specialDir, 'linkinator.config.cjs');
+				await fs.writeFile(
+					mjsPath,
+					"export default { concurrency: 5, skip: 'mjs-ok' };\n",
+					'utf8',
+				);
+				await fs.writeFile(
+					cjsPath,
+					"module.exports = { concurrency: 6, skip: 'cjs-ok' };\n",
+					'utf8',
+				);
+
+				// Run under Node directly so Vitest's module loader does not mask file URL handling.
+				const { stdout } = await execa(process.execPath, [
+					'--input-type=module',
+					'-e',
+					`const { getConfig } = await import(${JSON.stringify(configModuleUrl)});
+					const mjs = await getConfig({ config: ${JSON.stringify(mjsPath)} });
+					delete mjs.config;
+					const cjs = await getConfig({ config: ${JSON.stringify(cjsPath)} });
+					delete cjs.config;
+					console.log(JSON.stringify({ mjs, cjs }));`,
+				]);
+
+				assert.deepStrictEqual(JSON.parse(stdout), {
+					mjs: { concurrency: 5, skip: 'mjs-ok' },
+					cjs: { concurrency: 6, skip: 'cjs-ok' },
+				});
+			} finally {
+				await fs.rm(tempRoot, { recursive: true, force: true });
+			}
 		});
 	});
 });
