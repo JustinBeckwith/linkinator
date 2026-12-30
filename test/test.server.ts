@@ -85,6 +85,15 @@ describe('server', () => {
 		assert.strictEqual(await response.text(), 'Not Found');
 	});
 
+	it.each([
+		['a stray percent sign', '100%.html'],
+		['invalid UTF-8', '%FF.html'],
+	])('should return 400 for a path containing %s', async (_, filename) => {
+		const response = await undiciFetch(`${rootUrl}/${filename}`);
+		assert.strictEqual(response.status, 400);
+		assert.strictEqual(await response.text(), 'Bad Request');
+	});
+
 	it('should not leak filesystem details in 404 responses', async () => {
 		const url = `${rootUrl}/does/not/exist`;
 		const response = await undiciFetch(url);

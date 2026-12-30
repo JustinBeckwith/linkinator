@@ -1,6 +1,6 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterAll, assert, beforeAll, describe, it } from 'vitest';
+import { afterAll, assert, beforeAll, describe, expect, it } from 'vitest';
 import {
 	check,
 	LinkChecker,
@@ -113,6 +113,20 @@ describe('redirects', () => {
 			});
 			server.on('error', reject);
 		});
+	});
+
+	it('propagates a skip callback failure on a redirect even when network errors are ignored', async () => {
+		const failure = new Error('redirect skip failed');
+		await expect(
+			check({
+				path: `${rootUrl}/redirect-302`,
+				statusCodes: { '0': 'ok' },
+				linksToSkip: async (url) => {
+					if (url.endsWith('/target')) throw failure;
+					return false;
+				},
+			}),
+		).rejects.toBe(failure);
 	});
 
 	afterAll(() => {

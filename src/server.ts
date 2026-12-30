@@ -75,10 +75,19 @@ async function handleRequest(
 	options: WebServerOptions,
 ) {
 	const url = new URL(request.url || '/', `http://localhost:${options.port}`);
-	const pathParts = url.pathname
-		.split('/')
-		.filter(Boolean)
-		.map(decodeURIComponent);
+	let pathParts: string[];
+	try {
+		pathParts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+	} catch {
+		// A '%' that is not followed by two hex digits (e.g. a link to "100%.html") is not
+		// valid percent-encoding, and decodeURIComponent throws. Uncaught, that rejection
+		// ends the whole process; answer 400 so the link is reported as broken instead.
+		response.writeHead(400, {
+			'Content-Type': 'text/plain; charset=UTF-8',
+		});
+		response.end('Bad Request');
+		return;
+	}
 	const originalPath = path.join(root, ...pathParts);
 	if (url.pathname.endsWith('/')) {
 		pathParts.push('index.html');
