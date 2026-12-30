@@ -214,7 +214,7 @@ Need to skip multiple patterns? Just use `--skip` multiple times:
 npx linkinator ./docs --skip www.googleapis.com --skip example.com --skip github.com
 ```
 
-Both `--skip` and `--skip-fragment` accept JavaScript regular expressions. Invalid patterns fail before scanning. Commas and whitespace separate patterns outside groups, character classes, and repetition counts like `{1,3}`. Use `\x2c` for a literal comma and `\x20` for a literal space at the top level.
+Both `--skip` and `--skip-fragment` accept JavaScript regular expressions. Only use skip patterns from trusted sources. Linkinator runs them against crawled URLs and fragments. Invalid patterns fail before scanning. Commas and whitespace separate patterns outside groups, character classes, and repetition counts like `{1,3}`. Use `\x2c` for a literal comma and `\x20` for a literal space at the top level.
 
 You can do more complex matching, or even tell it to only scan links with a given domain:
 

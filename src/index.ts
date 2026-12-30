@@ -20,7 +20,6 @@ import { Queue } from './queue.js';
 import {
 	type HttpResponse,
 	makeRequest,
-	type RedirectTarget,
 	type RequestResponse,
 } from './request.js';
 import { startWebServer, stopWebServer } from './server.js';
@@ -388,6 +387,25 @@ export class LinkChecker extends EventEmitter {
 			queue.runPendingNow();
 		};
 		queue.once('taskError', abort);
+		// Requests normally treat failures as network errors. A failed redirect
+		// policy must instead fail the entire scan, even if status 0 is allowed.
+		options.processRedirectTarget =
+			options.redirects !== 'error' &&
+			(options.linksToSkip || options.urlRewriteExpressions?.length)
+				? async (href) => {
+						try {
+							const url = this.rewriteUrl(href, options);
+							return {
+								url,
+								shouldSkip: await this.shouldSkipUrl(url, options),
+							};
+						} catch (error) {
+							abort(error);
+							throw error;
+						}
+					}
+				: undefined;
+
 		const retry = Boolean(options.retry);
 		const retryErrors = Boolean(options.retryErrors);
 		const retryErrorsCount = options.retryErrorsCount ?? 5;
@@ -471,6 +489,7 @@ export class LinkChecker extends EventEmitter {
 			},
 			fragmentCandidates,
 		);
+		runController.signal.throwIfAborted();
 
 		return {
 			links: results,
@@ -583,11 +602,7 @@ export class LinkChecker extends EventEmitter {
 		pauseLimiter: <R>(wait: () => Promise<R>) => Promise<R>,
 	): Promise<LoadedSitemap> {
 		const redirectMode = options.redirects === 'error' ? 'manual' : 'follow';
-		const processRedirectTarget =
-			redirectMode === 'follow' &&
-			(options.linksToSkip || Boolean(options.urlRewriteExpressions?.length))
-				? (url: string) => this.processRedirectTarget(url, options)
-				: undefined;
+
 		let response: RequestResponse;
 		let errorRetries = 0;
 		for (;;) {
@@ -597,7 +612,7 @@ export class LinkChecker extends EventEmitter {
 					timeout: options.timeout,
 					redirect: redirectMode,
 					allowInsecureCerts: options.allowInsecureCerts,
-					processRedirectTarget,
+					processRedirectTarget: options.processRedirectTarget,
 					signal,
 				});
 			} catch (error) {
@@ -764,18 +779,13 @@ export class LinkChecker extends EventEmitter {
 		const originalUrl = options.url.href;
 		const redirectMode =
 			options.checkOptions.redirects === 'error' ? 'manual' : 'follow';
-		const processRedirectTarget =
-			redirectMode === 'follow' &&
-			(options.checkOptions.linksToSkip ||
-				Boolean(options.checkOptions.urlRewriteExpressions?.length))
-				? (url: string) => this.processRedirectTarget(url, options.checkOptions)
-				: undefined;
+
 		const requestOptions = {
 			headers: options.checkOptions.headers,
 			timeout: options.checkOptions.timeout,
 			redirect: redirectMode,
 			allowInsecureCerts: options.checkOptions.allowInsecureCerts,
-			processRedirectTarget,
+			processRedirectTarget: options.checkOptions.processRedirectTarget,
 			signal: options.signal,
 		} as const;
 
@@ -1350,18 +1360,13 @@ export class LinkChecker extends EventEmitter {
 	): Promise<void> {
 		const redirectMode =
 			context.checkOptions.redirects === 'error' ? 'manual' : 'follow';
-		const processRedirectTarget =
-			redirectMode === 'follow' &&
-			(context.checkOptions.linksToSkip ||
-				Boolean(context.checkOptions.urlRewriteExpressions?.length))
-				? (url: string) => this.processRedirectTarget(url, context.checkOptions)
-				: undefined;
+
 		const requestOptions = {
 			headers: context.checkOptions.headers,
 			timeout: context.checkOptions.timeout,
 			redirect: redirectMode,
 			allowInsecureCerts: context.checkOptions.allowInsecureCerts,
-			processRedirectTarget,
+			processRedirectTarget: context.checkOptions.processRedirectTarget,
 		} as const;
 
 		const checks: Array<Promise<void>> = [];
@@ -1575,17 +1580,6 @@ export class LinkChecker extends EventEmitter {
 			);
 		}
 		return rewrittenUrl;
-	}
-
-	private async processRedirectTarget(
-		href: string,
-		checkOptions: InternalCheckOptions,
-	): Promise<RedirectTarget> {
-		const url = this.rewriteUrl(href, checkOptions);
-		return {
-			url,
-			shouldSkip: await this.shouldSkipUrl(url, checkOptions),
-		};
 	}
 
 	private async shouldSkipUrl(

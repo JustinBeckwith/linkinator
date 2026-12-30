@@ -62,10 +62,16 @@ describe('compiled skip patterns', () => {
 		expect(await options.linksToSkip?.('other')).toBe(false);
 		expect(await options.fragmentsToSkip?.('top', 'url')).toBe(true);
 	});
-	it('rejects a bare string from JavaScript callers', async () => {
+	it.each([
+		{ input: '*.pdf' },
+		{ input: [null] },
+		{ input: [/foo/g] },
+	])('rejects malformed skip rules from JavaScript callers ($input)', async ({
+		input,
+	}) => {
 		await expect(
 			// @ts-expect-error exercise untyped JS input
-			processOptions({ path: 'https://example.org', linksToSkip: '*.pdf' }),
+			processOptions({ path: 'https://example.org', linksToSkip: input }),
 		).rejects.toThrow(/linksToSkip.*array/);
 	});
 	it('treats empty lists as absent', async () => {

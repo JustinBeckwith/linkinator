@@ -60,19 +60,27 @@ describe('Queue', () => {
 		vi.useFakeTimers();
 		try {
 			const queue = new Queue({ concurrency: 1 });
-			let ran = false;
+			let completed = 0;
 			queue.add(
 				async () => {
-					ran = true;
+					completed++;
 				},
 				{ delay: 60_000 },
 			);
 
+			queue.add(async () => {
+				queue.add(
+					async () => {
+						completed++;
+					},
+					{ delay: 60_000 },
+				);
+			});
 			queue.runPendingNow();
 			await vi.advanceTimersByTimeAsync(0);
 			await queue.onIdle();
 
-			assert.isTrue(ran);
+			assert.strictEqual(completed, 2);
 			assert.strictEqual(vi.getTimerCount(), 0);
 		} finally {
 			vi.useRealTimers();

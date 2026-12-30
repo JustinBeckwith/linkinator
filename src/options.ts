@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { glob } from 'glob';
+import type { RedirectTarget } from './request.js';
 
 export type UrlRewriteExpression = {
 	pattern: RegExp;
@@ -43,6 +44,7 @@ export type CheckOptions = {
 export type InternalCheckOptions = {
 	linksToSkip?: Exclude<CheckOptions['linksToSkip'], string[]>;
 	fragmentsToSkip?: Exclude<CheckOptions['fragmentsToSkip'], string[]>;
+	processRedirectTarget?: (url: string) => Promise<RedirectTarget>;
 	syntheticServerRoot?: string;
 	staticHttpServerHost?: string;
 } & Omit<CheckOptions, 'linksToSkip' | 'fragmentsToSkip'>;
@@ -97,7 +99,10 @@ function compileSkipPatterns<
 	patterns: string[] | T | undefined,
 ) {
 	if (patterns === undefined || typeof patterns === 'function') return patterns;
-	if (!Array.isArray(patterns)) {
+	if (
+		!Array.isArray(patterns) ||
+		patterns.some((pattern) => typeof pattern !== 'string')
+	) {
 		throw new TypeError(
 			`'${optionName}' must be an array of regular expression strings or a function.`,
 		);
@@ -105,6 +110,8 @@ function compileSkipPatterns<
 	if (!patterns.length) return undefined;
 	const rules = patterns.map((pattern) => {
 		try {
+			// Patterns are intentional regex source from the operator's CLI,
+			// config or API options. Crawled URLs are only ever match subjects.
 			return new RegExp(pattern);
 		} catch (error) {
 			throw new Error(

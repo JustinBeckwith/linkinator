@@ -21,6 +21,7 @@ export class Queue extends EventEmitter<{
 }> {
 	private readonly q: QueueItem[] = [];
 	private activeFunctions = 0;
+	private draining = false;
 	private readonly concurrency: number;
 	private wakeup: NodeJS.Timeout | undefined;
 	private wakeupTime: number | undefined;
@@ -31,7 +32,8 @@ export class Queue extends EventEmitter<{
 	}
 
 	add(function_: AsyncFunction, options?: QueueItemOptions) {
-		const delay = options?.delay || 0;
+		// An in-flight task can enqueue a retry after cancellation begins.
+		const delay = this.draining ? 0 : (options?.delay ?? 0);
 		const timeToRun = Date.now() + delay;
 		this.q.push({
 			fn: function_,
@@ -54,6 +56,7 @@ export class Queue extends EventEmitter<{
 
 	/** Remove retry delays so an aborted run can drain queued work promptly. */
 	runPendingNow() {
+		this.draining = true;
 		const now = Date.now();
 		for (const item of this.q) {
 			item.timeToRun = now;
@@ -66,6 +69,7 @@ export class Queue extends EventEmitter<{
 		// Check if we're complete
 		if (this.activeFunctions === 0 && this.q.length === 0) {
 			this.cancelWakeup();
+			this.draining = false;
 			this.emit('done');
 			return;
 		}
