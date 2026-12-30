@@ -24,6 +24,8 @@ export type WebServerOptions = {
 	directoryListing?: boolean;
 	// Enable clean URLs (e.g., /about resolves to /about.html)
 	cleanUrls?: boolean;
+	// A URL prefix, such as /v2, stripped before a local file is looked up
+	basePath?: string;
 };
 
 /**
@@ -68,6 +70,13 @@ export async function stopWebServer(server: http.Server) {
 	});
 }
 
+function basePathParts(basePath?: string): string[] {
+	if (!basePath) {
+		return [];
+	}
+	return basePath.split('/').filter(Boolean).map(decodeURIComponent);
+}
+
 async function handleRequest(
 	request: http.IncomingMessage,
 	response: http.ServerResponse,
@@ -88,6 +97,17 @@ async function handleRequest(
 		response.end('Bad Request');
 		return;
 	}
+	const baseParts = basePathParts(options.basePath);
+	if (
+		baseParts.length > 0 &&
+		(pathParts.length < baseParts.length ||
+			!baseParts.every((part, index) => pathParts[index] === part))
+	) {
+		response.writeHead(404);
+		response.end();
+		return;
+	}
+	pathParts = pathParts.slice(baseParts.length);
 	const originalPath = path.join(root, ...pathParts);
 	if (url.pathname.endsWith('/')) {
 		pathParts.push('index.html');

@@ -110,6 +110,10 @@ const cli = meow(
 			When scanning a locally directory, customize the location on disk
 			where the server is started.  Defaults to the path passed in [LOCATION].
 
+		--base-path
+			URL prefix stripped before a local file is looked up. A link to
+			/v2/page.html is served from page.html under the local root.
+
 		--skip, -s
 			List of urls in regexy form to not include in the check.
 			Can be specified multiple times.
@@ -165,6 +169,7 @@ const cli = meow(
 			checkFragments: { type: 'boolean' },
 			skipFragment: { type: 'string', isMultiple: true },
 			serverRoot: { type: 'string' },
+			basePath: { type: 'string' },
 			verbosity: { type: 'string' },
 			directoryListing: { type: 'boolean' },
 			cleanUrls: { type: 'boolean' },
@@ -377,6 +382,7 @@ async function main() {
 		fragmentsToSkip: parseSkipPatterns(flags.skipFragment),
 		concurrency: Number(flags.concurrency),
 		serverRoot: flags.serverRoot,
+		basePath: flags.basePath,
 		directoryListing: flags.directoryListing,
 		cleanUrls: flags.cleanUrls,
 		redirects: flags.redirects,

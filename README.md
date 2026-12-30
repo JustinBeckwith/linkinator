@@ -154,6 +154,10 @@ $ linkinator LOCATIONS [ --arguments ]
         When scanning a locally directory, customize the location on disk
         where the server is started.  Defaults to the path passed in [LOCATION].
 
+    --base-path
+        URL prefix stripped before a local file is looked up. A link to
+        /v2/page.html is served from page.html under the local root.
+
     --skip, -s
         List of urls in regexy form to not include in the check. Can be repeated multiple times.
 
@@ -442,6 +446,7 @@ Asynchronous method that runs a site wide scan. Options come in the form of an o
 - `retry` (boolean|RetryConfig) - Automatically retry requests that respond with an HTTP 429, and include a `retry-after` header.  The `RetryConfig` option is a placeholder for fine-grained controls to be implemented at a later time, and is only included here to signal forward-compatibility.
 - `serverRoot` (string) - When scanning a locally directory, customize the location on disk
 where the server is started.  Defaults to the path passed in `path`.
+- `basePath` (string) - A URL prefix stripped before a local file is looked up. `/v2` makes `/v2/page.html` resolve to `page.html` under the local root, so a site published under a prefix can be checked from its output folder.
 - `timeout` (number) - By default, requests made by linkinator do not time out (or follow the settings of the OS).  This option (in milliseconds) will fail requests after the configured amount of time.
 - `markdown` (boolean) - Automatically parse and scan markdown if scanning from a location on disk.
 - `linksToSkip` (array | function) - An array of regular expression strings that should be skipped (e.g., `['example.com', 'github.com', '^http://']`), OR an async function that's called for each link with the link URL as its only argument. Return a Promise that resolves to `true` to skip the link or `false` to check it.

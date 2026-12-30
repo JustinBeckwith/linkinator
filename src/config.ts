@@ -18,6 +18,7 @@ export type Flags = {
 	checkFragments?: boolean;
 	skipFragment?: string | string[];
 	serverRoot?: string;
+	basePath?: string;
 	directoryListing?: boolean;
 	cleanUrls?: boolean;
 	redirects?: 'allow' | 'warn' | 'error';
