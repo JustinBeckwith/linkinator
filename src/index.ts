@@ -612,6 +612,7 @@ export class LinkChecker extends EventEmitter {
 					timeout: options.timeout,
 					redirect: redirectMode,
 					allowInsecureCerts: options.allowInsecureCerts,
+					http1: options.http1,
 					processRedirectTarget: options.processRedirectTarget,
 					signal,
 				});
@@ -785,6 +786,7 @@ export class LinkChecker extends EventEmitter {
 			timeout: options.checkOptions.timeout,
 			redirect: redirectMode,
 			allowInsecureCerts: options.checkOptions.allowInsecureCerts,
+			http1: options.checkOptions.http1,
 			processRedirectTarget: options.checkOptions.processRedirectTarget,
 			signal: options.signal,
 		} as const;
@@ -1366,6 +1368,7 @@ export class LinkChecker extends EventEmitter {
 			timeout: context.checkOptions.timeout,
 			redirect: redirectMode,
 			allowInsecureCerts: context.checkOptions.allowInsecureCerts,
+			http1: context.checkOptions.http1,
 			processRedirectTarget: context.checkOptions.processRedirectTarget,
 		} as const;
 
