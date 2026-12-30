@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
+import { pathToFileURL } from 'node:url';
 
 export type Flags = {
 	concurrency?: number;
@@ -119,7 +120,7 @@ function getTypeOfConfig(configPath: string): ConfigExtensions {
 
 async function importConfigFile(configPath: string): Promise<Flags> {
 	const config = (await import(
-		`file://${path.resolve(process.cwd(), configPath)}`
+		pathToFileURL(path.resolve(process.cwd(), configPath)).href
 	)) as { default: Flags };
 	return config.default;
 }
