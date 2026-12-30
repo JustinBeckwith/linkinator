@@ -15,7 +15,10 @@ type QueueItem = {
 
 export type AsyncFunction = () => Promise<void>;
 
-export class Queue extends EventEmitter {
+export class Queue extends EventEmitter<{
+	done: [];
+	taskError: [error: unknown];
+}> {
 	private readonly q: QueueItem[] = [];
 	private activeFunctions = 0;
 	private readonly concurrency: number;
@@ -25,12 +28,6 @@ export class Queue extends EventEmitter {
 	constructor(options: QueueOptions) {
 		super();
 		this.concurrency = options.concurrency;
-	}
-
-	on(event: 'done', listener: () => void): this;
-	// biome-ignore lint/suspicious/noExplicitAny: this can actually be any
-	on(event: string | symbol, listener: (...arguments_: any[]) => void): this {
-		return super.on(event, listener);
 	}
 
 	add(function_: AsyncFunction, options?: QueueItemOptions) {
@@ -91,11 +88,10 @@ export class Queue extends EventEmitter {
 			if (item.timeToRun <= Date.now()) {
 				// This function is ready to go!
 				this.activeFunctions++;
-				item
-					.fn()
-					.catch(() => {
-						// Errors are handled within crawl() and stored in results.
-						// Silently catch here to prevent unhandled promise rejections.
+				Promise.resolve()
+					.then(item.fn)
+					.catch((error) => {
+						this.emit('taskError', error);
 					})
 					.finally(() => {
 						this.activeFunctions--;

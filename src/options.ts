@@ -41,9 +41,11 @@ export type CheckOptions = {
 };
 
 export type InternalCheckOptions = {
+	linksToSkip?: Exclude<CheckOptions['linksToSkip'], string[]>;
+	fragmentsToSkip?: Exclude<CheckOptions['fragmentsToSkip'], string[]>;
 	syntheticServerRoot?: string;
 	staticHttpServerHost?: string;
-} & CheckOptions;
+} & Omit<CheckOptions, 'linksToSkip' | 'fragmentsToSkip'>;
 
 export const DEFAULT_USER_AGENT =
 	'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -87,28 +89,31 @@ export async function findCommonPathRoot(
 	return commonRoot;
 }
 
-/**
- * Compile each skip pattern once up front. An invalid pattern would otherwise
- * throw in the middle of the crawl, where the queue discards the error and the
- * link goes missing from the results instead of being checked or reported.
- */
-function validateSkipPatterns(
+// Snapshot the rules before the first await so caller mutations cannot change a scan.
+function compileSkipPatterns<
+	T extends (value: string, url: string) => Promise<boolean>,
+>(
 	optionName: 'linksToSkip' | 'fragmentsToSkip',
-	patterns: CheckOptions['linksToSkip'] | CheckOptions['fragmentsToSkip'],
+	patterns: string[] | T | undefined,
 ) {
+	if (patterns === undefined || typeof patterns === 'function') return patterns;
 	if (!Array.isArray(patterns)) {
-		return;
+		throw new TypeError(
+			`'${optionName}' must be an array of regular expression strings or a function.`,
+		);
 	}
-	for (const pattern of patterns) {
+	if (!patterns.length) return undefined;
+	const rules = patterns.map((pattern) => {
 		try {
-			new RegExp(pattern);
+			return new RegExp(pattern);
 		} catch (error) {
 			throw new Error(
 				`Invalid pattern "${pattern}" in '${optionName}'. Skip patterns are regular expressions, not globs.`,
 				{ cause: error },
 			);
 		}
-	}
+	});
+	return async (value: string) => rules.some((rule) => rule.test(value));
 }
 
 /**
@@ -118,7 +123,14 @@ function validateSkipPatterns(
 export async function processOptions(
 	options_: CheckOptions,
 ): Promise<InternalCheckOptions> {
-	const options: InternalCheckOptions = { ...options_ };
+	const options: InternalCheckOptions = {
+		...options_,
+		linksToSkip: compileSkipPatterns('linksToSkip', options_.linksToSkip),
+		fragmentsToSkip: compileSkipPatterns(
+			'fragmentsToSkip',
+			options_.fragmentsToSkip,
+		),
+	};
 	// Ensure at least one path is provided
 	if (options.path.length === 0) {
 		throw new Error('At least one path must be provided');
@@ -157,9 +169,6 @@ export async function processOptions(
 			"'serverRoot' cannot be defined when the 'path' points to an HTTP endpoint.",
 		);
 	}
-
-	validateSkipPatterns('linksToSkip', options.linksToSkip);
-	validateSkipPatterns('fragmentsToSkip', options.fragmentsToSkip);
 
 	if (options.sitemap && !isUrlType) {
 		throw new Error("'sitemap' can only be used with HTTP paths.");

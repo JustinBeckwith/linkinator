@@ -46,3 +46,33 @@ describe('options', () => {
 		).resolves.toMatchObject({ fragmentsToSkip: skip });
 	});
 });
+
+describe('compiled skip patterns', () => {
+	it('snapshots both lists before returning control to the caller', async () => {
+		const linksToSkip = ['example'];
+		const fragmentsToSkip = ['^top$'];
+		const pending = processOptions({
+			path: 'https://example.org',
+			linksToSkip,
+			fragmentsToSkip,
+		});
+		linksToSkip.push('[');
+		fragmentsToSkip.length = 0;
+		const options = await pending;
+		expect(await options.linksToSkip?.('other')).toBe(false);
+		expect(await options.fragmentsToSkip?.('top', 'url')).toBe(true);
+	});
+	it('rejects a bare string from JavaScript callers', async () => {
+		await expect(
+			// @ts-expect-error exercise untyped JS input
+			processOptions({ path: 'https://example.org', linksToSkip: '*.pdf' }),
+		).rejects.toThrow(/linksToSkip.*array/);
+	});
+	it('treats empty lists as absent', async () => {
+		const options = await processOptions({
+			path: 'https://example.org',
+			linksToSkip: [],
+		});
+		expect(options.linksToSkip).toBeUndefined();
+	});
+});

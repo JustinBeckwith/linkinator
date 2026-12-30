@@ -125,9 +125,12 @@ describe('Queue', () => {
 	it('continues draining after a task rejects', async () => {
 		const queue = new Queue({ concurrency: 1 });
 		let completed = false;
+		const failure = new Error('expected test failure');
+		const onError = vi.fn();
+		queue.on('taskError', onError);
 
 		queue.add(async () => {
-			throw new Error('expected test failure');
+			throw failure;
 		});
 		queue.add(async () => {
 			completed = true;
@@ -135,6 +138,7 @@ describe('Queue', () => {
 
 		await queue.onIdle();
 		assert.isTrue(completed);
+		assert.deepEqual(onError.mock.calls, [[failure]]);
 	});
 
 	it('honors concurrency while draining queued work', async () => {
