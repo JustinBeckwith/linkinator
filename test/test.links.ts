@@ -17,18 +17,31 @@ describe('link extraction regressions (#922)', () => {
 		['<base href="//"><base href="/other/">', baseUrl],
 		['<base href="https://"><base href="/other/">', baseUrl],
 		[
+			'<base href="https:foo/"><base href="/other/">',
+			'https://example.com/site/foo/',
+		],
+		['<base href="https:"><base href="/other/">', baseUrl],
+		['<base href="data:text/plain,x"><base href="/other/">', baseUrl],
+		['<base href="javascript:void(0)"><base href="/other/">', baseUrl],
+		[
 			'<base href="../assets/"><base href="/ignored/">',
 			'https://example.com/assets/',
 		],
 	])('uses the first base with an href: %s', async (base, expected) => {
 		const links = await getLinks(
-			Readable.from(`${base}<a href="#top">top</a><a href="?x=1">query</a>`),
+			Readable.from(
+				`${base}<a href="#top">top</a><a href="?x=1">query</a><a href="child">child</a>`,
+			),
 			baseUrl,
 		);
 		expect(links.map((link) => link.urlWithFragment)).toEqual([
 			`${expected}#top`,
 			`${expected}?x=1`,
+			new URL('child', expected).href,
 		]);
+		const child = links[2].url;
+		expect(child?.host).toBe('example.com');
+		expect(child?.pathname).toBe(new URL('child', expected).pathname);
 	});
 
 	it.each([

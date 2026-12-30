@@ -228,29 +228,13 @@ export async function getLinks(
 }
 
 function getBaseUrl(htmlBaseUrl: string, oldBaseUrl: string): string {
-	// Browsers ignore a <base href> that does not parse and keep the document URL.
-	if (!URL.canParse(htmlBaseUrl, oldBaseUrl)) {
+	// The HTML standard falls back to the document URL when a <base href> does
+	// not parse, or resolves to a data: or javascript: URL.
+	const url = URL.parse(htmlBaseUrl, oldBaseUrl);
+	if (!url || url.protocol === 'data:' || url.protocol === 'javascript:') {
 		return oldBaseUrl;
 	}
-
-	if (isAbsoluteUrl(htmlBaseUrl)) {
-		return htmlBaseUrl;
-	}
-
-	const url = new URL(htmlBaseUrl, oldBaseUrl);
-	url.hash = '';
 	return url.href;
-}
-
-function isAbsoluteUrl(url: string): boolean {
-	// Don't match Windows paths
-	if (/^[a-zA-Z]:\\/.test(url)) {
-		return false;
-	}
-
-	// Scheme: https://tools.ietf.org/html/rfc3986#section-3.1
-	// Absolute URL: https://tools.ietf.org/html/rfc3986#section-4.3
-	return /^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(url);
 }
 
 function parseAttribute(name: string, value: string): string[] {
