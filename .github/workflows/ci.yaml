@@ -70,3 +70,21 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run docs-test
+  standalone-globs:
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: ${{ env.NODE }}
+          cache: npm
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: latest
+      - run: npm ci
+      - run: bun build ./build/src/cli.js --compile --minify --sourcemap --outfile ./build/linkinator
+      - run: npm test -- --run test/test.glob.ts
+        env:
+          LINKINATOR_BINARY: ${{ github.workspace }}/build/linkinator
