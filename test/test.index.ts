@@ -480,16 +480,18 @@ describe('linkinator', () => {
 		assert.strictEqual(results.links.length, 4);
 	});
 
-	it('should report a local link with a stray % as broken instead of crashing', async () => {
-		const results = await check({ path: 'test/fixtures/malformed-path' });
+	it('should keep checking local links after a stray percent sign', async () => {
+		const root = 'test/fixtures/malformed-path';
+		const results = await check({ path: root, concurrency: 1 });
 		assert.ok(!results.passed);
 		const broken = results.links.filter((x) => x.state === LinkState.BROKEN);
 		assert.strictEqual(broken.length, 1);
-		assert.strictEqual(
-			broken[0].url,
-			path.join('test', 'fixtures', 'malformed-path', '100%.html'),
-		);
+		assert.strictEqual(broken[0].url, path.join(root, '100%.html'));
 		assert.strictEqual(broken[0].status, 400);
+		const encoded = results.links.find(
+			(link) => link.url === path.join(root, '100%25.html'),
+		);
+		expect(encoded).toMatchObject({ state: LinkState.OK, status: 200 });
 	});
 
 	it('should handle fetch exceptions', async () => {
