@@ -33,6 +33,7 @@ export type CheckOptions = {
 	redirects?: 'allow' | 'warn' | 'error';
 	requireHttps?: 'off' | 'warn' | 'error';
 	allowInsecureCerts?: boolean;
+	http1?: boolean;
 	checkCss?: boolean;
 	checkFragments?: boolean;
 	fragmentsToSkip?:

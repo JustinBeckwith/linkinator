@@ -29,6 +29,7 @@ type RequestOptions = {
 	signal?: AbortSignal;
 	redirect: 'follow' | 'manual';
 	allowInsecureCerts?: boolean;
+	http1?: boolean;
 	processRedirectTarget?: ProcessRedirectTarget;
 };
 
@@ -53,12 +54,14 @@ const SENSITIVE_HEADERS = new Set([
 ]);
 
 let sharedInsecureAgent: Agent | undefined;
+let sharedHttp1Agent: Agent | undefined;
 let sharedProxyAgent: EnvHttpProxyAgent | undefined;
 let cachedProxyUrl: string | undefined;
 
 /** Reset shared HTTP agents, primarily to isolate tests. */
 export function resetSharedAgents(): void {
 	sharedInsecureAgent = undefined;
+	sharedHttp1Agent = undefined;
 	sharedProxyAgent = undefined;
 	cachedProxyUrl = undefined;
 }
@@ -87,11 +90,7 @@ export async function makeRequest(
 			redirect: processRedirectTarget ? 'manual' : options.redirect,
 			signal,
 		};
-		const response = await fetchUrl(
-			currentUrl,
-			requestOptions,
-			options.allowInsecureCerts,
-		);
+		const response = await fetchUrl(currentUrl, requestOptions, options);
 		const headers = Object.fromEntries(response.headers.entries());
 		const result: HttpResponse = {
 			status: response.status,
@@ -130,13 +129,15 @@ export async function makeRequest(
 async function fetchUrl(
 	url: string,
 	requestOptions: RequestInit,
-	allowInsecureCerts?: boolean,
+	options: { allowInsecureCerts?: boolean; http1?: boolean },
 ) {
-	if (allowInsecureCerts) {
-		return undiciFetch(url, {
-			...requestOptions,
-			dispatcher: getSharedInsecureAgent(),
-		});
+	const dispatcher = options.allowInsecureCerts
+		? getSharedInsecureAgent(options.http1)
+		: options.http1
+			? getSharedHttp1Agent()
+			: undefined;
+	if (dispatcher) {
+		return undiciFetch(url, { ...requestOptions, dispatcher });
 	}
 
 	const proxyUrl = getProxyUrl();
@@ -168,9 +169,20 @@ function getSharedProxyAgent(proxyUrl: string): EnvHttpProxyAgent {
 	return sharedProxyAgent;
 }
 
-function getSharedInsecureAgent(): Agent {
+function getSharedHttp1Agent(): Agent {
+	sharedHttp1Agent ??= new Agent({
+		allowH2: false,
+		keepAliveTimeout: 30_000,
+		keepAliveMaxTimeout: 60_000,
+		connections: 100,
+	});
+	return sharedHttp1Agent;
+}
+
+function getSharedInsecureAgent(http1?: boolean): Agent {
 	sharedInsecureAgent ??= new Agent({
 		connect: { rejectUnauthorized: false },
+		allowH2: http1 ? false : undefined,
 		keepAliveTimeout: 30_000,
 		keepAliveMaxTimeout: 60_000,
 		connections: 100,

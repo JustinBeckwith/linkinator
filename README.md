@@ -137,6 +137,10 @@ $ linkinator LOCATIONS [ --arguments ]
         Allow invalid or self-signed SSL certificates. Useful for local development with
         untrusted certificates. Defaults to false.
 
+    --http1
+        Force HTTP/1.1 for outbound requests. Use this when an HTTP/2 session
+        never settles and the crawl does not finish. Defaults to false.
+
     --retry,
         Automatically retry requests that return HTTP 429 responses and include
         a 'retry-after' header. Defaults to false.
@@ -442,6 +446,7 @@ Asynchronous method that runs a site wide scan. Options come in the form of an o
 - `retry` (boolean|RetryConfig) - Automatically retry requests that respond with an HTTP 429, and include a `retry-after` header.  The `RetryConfig` option is a placeholder for fine-grained controls to be implemented at a later time, and is only included here to signal forward-compatibility.
 - `serverRoot` (string) - When scanning a locally directory, customize the location on disk
 where the server is started.  Defaults to the path passed in `path`.
+- `http1` (boolean) - Force outbound requests onto HTTP/1.1. Use this when an HTTP/2 session never settles and the crawl does not finish. Defaults to `false`.
 - `timeout` (number) - By default, requests made by linkinator do not time out (or follow the settings of the OS).  This option (in milliseconds) will fail requests after the configured amount of time.
 - `markdown` (boolean) - Automatically parse and scan markdown if scanning from a location on disk.
 - `linksToSkip` (array | function) - An array of regular expression strings that should be skipped (e.g., `['example.com', 'github.com', '^http://']`), OR an async function that's called for each link with the link URL as its only argument. Return a Promise that resolves to `true` to skip the link or `false` to check it.

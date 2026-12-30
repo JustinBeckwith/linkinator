@@ -93,6 +93,10 @@ const cli = meow(
 			Allow invalid or self-signed SSL certificates. Useful for local development with
 			untrusted certificates. Defaults to false.
 
+		--http1
+			Force HTTP/1.1 for outbound requests. Use this when an HTTP/2 session
+			never settles and the crawl does not finish. Defaults to false.
+
 		--retry,
 			Automatically retry requests that return HTTP 429 responses and include
 			a 'retry-after' header. Defaults to false.
@@ -171,6 +175,7 @@ const cli = meow(
 			redirects: { type: 'string', choices: ['allow', 'warn', 'error'] },
 			requireHttps: { type: 'string', choices: ['off', 'warn', 'error'] },
 			allowInsecureCerts: { type: 'boolean' },
+			http1: { type: 'boolean' },
 			retry: { type: 'boolean' },
 			retryErrors: { type: 'boolean' },
 			retryErrorsCount: { type: 'number', default: 5 },
@@ -382,6 +387,7 @@ async function main() {
 		redirects: flags.redirects,
 		requireHttps: flags.requireHttps,
 		allowInsecureCerts: flags.allowInsecureCerts,
+		http1: flags.http1,
 		retry: flags.retry,
 		retryErrors: flags.retryErrors,
 		retryErrorsCount: Number(flags.retryErrorsCount),

@@ -23,6 +23,7 @@ export type Flags = {
 	redirects?: 'allow' | 'warn' | 'error';
 	requireHttps?: 'off' | 'warn' | 'error';
 	allowInsecureCerts?: boolean;
+	http1?: boolean;
 	retry?: boolean;
 	retryErrors?: boolean;
 	retryErrorsCount?: number;
