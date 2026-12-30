@@ -135,3 +135,28 @@ async function readJsonConfigFile(configPath: string): Promise<Flags> {
 		throw new Error(`Error parsing ${configPath}: ${error}`);
 	}
 }
+
+// Preserve legacy lists while keeping escaped separators, character classes,
+// groups and counted repetitions together. RegExp validates the resulting rules.
+export function parseSkipPatterns(input?: string | string[]) {
+	const values = typeof input === 'string' ? [input] : (input ?? []);
+	return values.flatMap((value) => {
+		const rules: string[] = [];
+		let start = 0;
+		let inClass = false;
+		let depth = 0;
+		for (const { 0: token, index } of value.matchAll(/\\.|\{\d+,\d*\}|./gs)) {
+			if (inClass) {
+				if (token === ']') inClass = false;
+			} else if (token === '[') inClass = true;
+			else if (token === '(') depth++;
+			else if (token === ')') depth--;
+			else if (!depth && /^[,\s]$/.test(token)) {
+				if (index > start) rules.push(value.slice(start, index));
+				start = index + 1;
+			}
+		}
+		if (start < value.length) rules.push(value.slice(start));
+		return rules;
+	});
+}

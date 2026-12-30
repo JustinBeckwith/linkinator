@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { assert, describe, expect, it } from 'vitest';
-import { type Flags, getConfig } from '../src/config.js';
+import { type Flags, getConfig, parseSkipPatterns } from '../src/config.js';
 
 describe('config', () => {
 	it('should allow passing no config', async () => {
@@ -202,5 +202,25 @@ describe('config', () => {
 
 			assert.deepStrictEqual(actualConfig, expectedConfig);
 		});
+	});
+});
+
+describe('skip pattern lists', () => {
+	it('keeps regex syntax intact across repeated and delimited values', () => {
+		expect(
+			parseSkipPatterns([
+				String.raw`  a{1,3},b{2,} [a, b\]] , (?:x,(y z))`,
+				String.raw`a\,b,c\ d,`,
+			]),
+		).toEqual([
+			'a{1,3}',
+			'b{2,}',
+			String.raw`[a, b\]]`,
+			'(?:x,(y z))',
+			String.raw`a\,b`,
+			String.raw`c\ d`,
+		]);
+		expect(parseSkipPatterns('one,two three')).toEqual(['one', 'two', 'three']);
+		expect(parseSkipPatterns()).toEqual([]);
 	});
 });
