@@ -20,7 +20,6 @@ import { Queue } from './queue.js';
 import {
 	type HttpResponse,
 	makeRequest,
-	type RedirectTarget,
 	type RequestResponse,
 } from './request.js';
 import { startWebServer, stopWebServer } from './server.js';
@@ -336,7 +335,6 @@ export class LinkChecker extends EventEmitter {
 			options.path = [options.path];
 		}
 
-		options.linksToSkip ||= [];
 		let server: http.Server | undefined;
 		const hasHttpPaths = options.path.find((x) => x.startsWith('http'));
 		if (!hasHttpPaths) {
@@ -371,15 +369,47 @@ export class LinkChecker extends EventEmitter {
 			console.log(options);
 		}
 
+		try {
+			return await this.runChecks(options, options.path);
+		} finally {
+			if (server) await stopWebServer(server);
+		}
+	}
+
+	private async runChecks(options: InternalCheckOptions, paths: string[]) {
 		const queue = new Queue({
 			concurrency: options.concurrency || 100,
 		});
 		const requestLimiter = new RequestLimiter(options.concurrency || 100);
 		const runController = new AbortController();
-		const retry = Boolean(options_.retry);
-		const retryErrors = Boolean(options_.retryErrors);
-		const retryErrorsCount = options_.retryErrorsCount ?? 5;
-		const retryErrorsJitter = options_.retryErrorsJitter ?? 3000;
+		const abort = (error: unknown) => {
+			runController.abort(error);
+			queue.runPendingNow();
+		};
+		queue.once('taskError', abort);
+		// Requests normally treat failures as network errors. A failed redirect
+		// policy must instead fail the entire scan, even if status 0 is allowed.
+		options.processRedirectTarget =
+			options.redirects !== 'error' &&
+			(options.linksToSkip || options.urlRewriteExpressions?.length)
+				? async (href) => {
+						try {
+							const url = this.rewriteUrl(href, options);
+							return {
+								url,
+								shouldSkip: await this.shouldSkipUrl(url, options),
+							};
+						} catch (error) {
+							abort(error);
+							throw error;
+						}
+					}
+				: undefined;
+
+		const retry = Boolean(options.retry);
+		const retryErrors = Boolean(options.retryErrors);
+		const retryErrorsCount = options.retryErrorsCount ?? 5;
+		const retryErrorsJitter = options.retryErrorsJitter ?? 3000;
 
 		const results: LinkResult[] = [];
 		const initCache = new Set<string>();
@@ -426,8 +456,8 @@ export class LinkChecker extends EventEmitter {
 				signal: runController.signal,
 			});
 		};
-		if (options.sitemap) {
-			try {
+		try {
+			if (options.sitemap) {
 				await this.discoverSitemapTargets(
 					options,
 					options.sitemap,
@@ -435,21 +465,15 @@ export class LinkChecker extends EventEmitter {
 					requestLimiter,
 					runController.signal,
 				);
-			} catch (error) {
-				// Sitemap discovery starts page checks as soon as URL sets arrive. Do
-				// not let those checks outlive a failed check() call.
-				runController.abort(error);
-				queue.runPendingNow();
-				await queue.onIdle();
-				throw error;
+			} else {
+				for (const url of paths) enqueueTarget({ url, rootPath: url });
 			}
-		} else {
-			for (const url of options.path) {
-				enqueueTarget({ url, rootPath: url });
-			}
+		} catch (error) {
+			// Discovery can fail after page checks have started.
+			abort(error);
 		}
-
 		await queue.onIdle();
+		runController.signal.throwIfAborted();
 		await this.checkRemainingFragments(
 			{
 				checkOptions: options,
@@ -465,16 +489,12 @@ export class LinkChecker extends EventEmitter {
 			},
 			fragmentCandidates,
 		);
+		runController.signal.throwIfAborted();
 
-		const result = {
+		return {
 			links: results,
 			passed: results.filter((x) => x.state === LinkState.BROKEN).length === 0,
 		};
-		if (server) {
-			await stopWebServer(server);
-		}
-
-		return result;
 	}
 
 	private async discoverSitemapTargets(
@@ -582,12 +602,7 @@ export class LinkChecker extends EventEmitter {
 		pauseLimiter: <R>(wait: () => Promise<R>) => Promise<R>,
 	): Promise<LoadedSitemap> {
 		const redirectMode = options.redirects === 'error' ? 'manual' : 'follow';
-		const processRedirectTarget =
-			redirectMode === 'follow' &&
-			(this.hasSkipRules(options) ||
-				Boolean(options.urlRewriteExpressions?.length))
-				? (url: string) => this.processRedirectTarget(url, options)
-				: undefined;
+
 		let response: RequestResponse;
 		let errorRetries = 0;
 		for (;;) {
@@ -597,7 +612,7 @@ export class LinkChecker extends EventEmitter {
 					timeout: options.timeout,
 					redirect: redirectMode,
 					allowInsecureCerts: options.allowInsecureCerts,
-					processRedirectTarget,
+					processRedirectTarget: options.processRedirectTarget,
 					signal,
 				});
 			} catch (error) {
@@ -764,18 +779,13 @@ export class LinkChecker extends EventEmitter {
 		const originalUrl = options.url.href;
 		const redirectMode =
 			options.checkOptions.redirects === 'error' ? 'manual' : 'follow';
-		const processRedirectTarget =
-			redirectMode === 'follow' &&
-			(this.hasSkipRules(options.checkOptions) ||
-				Boolean(options.checkOptions.urlRewriteExpressions?.length))
-				? (url: string) => this.processRedirectTarget(url, options.checkOptions)
-				: undefined;
+
 		const requestOptions = {
 			headers: options.checkOptions.headers,
 			timeout: options.checkOptions.timeout,
 			redirect: redirectMode,
 			allowInsecureCerts: options.checkOptions.allowInsecureCerts,
-			processRedirectTarget,
+			processRedirectTarget: options.checkOptions.processRedirectTarget,
 			signal: options.signal,
 		} as const;
 
@@ -1097,7 +1107,7 @@ export class LinkChecker extends EventEmitter {
 					continue;
 				}
 				if (
-					this.hasSkipRules(options.checkOptions) &&
+					options.checkOptions.linksToSkip &&
 					(result.url.protocol === 'http:' ||
 						result.url.protocol === 'https:') &&
 					result.urlWithFragment &&
@@ -1122,10 +1132,9 @@ export class LinkChecker extends EventEmitter {
 					options.checkOptions.checkFragments &&
 					result.fragment &&
 					result.urlWithFragment &&
-					(await this.shouldSkipFragment(
+					(await options.checkOptions.fragmentsToSkip?.(
 						result.fragment,
 						result.urlWithFragment,
-						options.checkOptions,
 					))
 				) {
 					skippedFragmentResults.add(result);
@@ -1351,18 +1360,13 @@ export class LinkChecker extends EventEmitter {
 	): Promise<void> {
 		const redirectMode =
 			context.checkOptions.redirects === 'error' ? 'manual' : 'follow';
-		const processRedirectTarget =
-			redirectMode === 'follow' &&
-			(this.hasSkipRules(context.checkOptions) ||
-				Boolean(context.checkOptions.urlRewriteExpressions?.length))
-				? (url: string) => this.processRedirectTarget(url, context.checkOptions)
-				: undefined;
+
 		const requestOptions = {
 			headers: context.checkOptions.headers,
 			timeout: context.checkOptions.timeout,
 			redirect: redirectMode,
 			allowInsecureCerts: context.checkOptions.allowInsecureCerts,
-			processRedirectTarget,
+			processRedirectTarget: context.checkOptions.processRedirectTarget,
 		} as const;
 
 		const checks: Array<Promise<void>> = [];
@@ -1567,14 +1571,6 @@ export class LinkChecker extends EventEmitter {
 		references.set(parent, reference);
 	}
 
-	private hasSkipRules(checkOptions: InternalCheckOptions): boolean {
-		return (
-			typeof checkOptions.linksToSkip === 'function' ||
-			(Array.isArray(checkOptions.linksToSkip) &&
-				checkOptions.linksToSkip.length > 0)
-		);
-	}
-
 	private rewriteUrl(href: string, checkOptions: InternalCheckOptions): string {
 		let rewrittenUrl = href;
 		for (const expression of checkOptions.urlRewriteExpressions ?? []) {
@@ -1586,17 +1582,6 @@ export class LinkChecker extends EventEmitter {
 		return rewrittenUrl;
 	}
 
-	private async processRedirectTarget(
-		href: string,
-		checkOptions: InternalCheckOptions,
-	): Promise<RedirectTarget> {
-		const url = this.rewriteUrl(href, checkOptions);
-		return {
-			url,
-			shouldSkip: await this.shouldSkipUrl(url, checkOptions),
-		};
-	}
-
 	private async shouldSkipUrl(
 		href: string,
 		checkOptions: InternalCheckOptions,
@@ -1606,31 +1591,7 @@ export class LinkChecker extends EventEmitter {
 			return true;
 		}
 
-		if (typeof checkOptions.linksToSkip === 'function') {
-			return checkOptions.linksToSkip(href);
-		}
-
-		return Boolean(
-			checkOptions.linksToSkip?.some((linkToSkip) =>
-				new RegExp(linkToSkip).test(href),
-			),
-		);
-	}
-
-	private async shouldSkipFragment(
-		fragment: string,
-		url: string,
-		checkOptions: InternalCheckOptions,
-	): Promise<boolean> {
-		if (typeof checkOptions.fragmentsToSkip === 'function') {
-			return checkOptions.fragmentsToSkip(fragment, url);
-		}
-
-		return Boolean(
-			checkOptions.fragmentsToSkip?.some((fragmentToSkip) =>
-				new RegExp(fragmentToSkip).test(fragment),
-			),
-		);
+		return checkOptions.linksToSkip?.(href) ?? false;
 	}
 
 	private recordSkippedResult(options: CrawlOptions): void {

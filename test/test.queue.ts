@@ -60,19 +60,27 @@ describe('Queue', () => {
 		vi.useFakeTimers();
 		try {
 			const queue = new Queue({ concurrency: 1 });
-			let ran = false;
+			let completed = 0;
 			queue.add(
 				async () => {
-					ran = true;
+					completed++;
 				},
 				{ delay: 60_000 },
 			);
 
+			queue.add(async () => {
+				queue.add(
+					async () => {
+						completed++;
+					},
+					{ delay: 60_000 },
+				);
+			});
 			queue.runPendingNow();
 			await vi.advanceTimersByTimeAsync(0);
 			await queue.onIdle();
 
-			assert.isTrue(ran);
+			assert.strictEqual(completed, 2);
 			assert.strictEqual(vi.getTimerCount(), 0);
 		} finally {
 			vi.useRealTimers();
@@ -125,9 +133,12 @@ describe('Queue', () => {
 	it('continues draining after a task rejects', async () => {
 		const queue = new Queue({ concurrency: 1 });
 		let completed = false;
+		const failure = new Error('expected test failure');
+		const onError = vi.fn();
+		queue.on('taskError', onError);
 
 		queue.add(async () => {
-			throw new Error('expected test failure');
+			throw failure;
 		});
 		queue.add(async () => {
 			completed = true;
@@ -135,6 +146,7 @@ describe('Queue', () => {
 
 		await queue.onIdle();
 		assert.isTrue(completed);
+		assert.deepEqual(onError.mock.calls, [[failure]]);
 	});
 
 	it('honors concurrency while draining queued work', async () => {
