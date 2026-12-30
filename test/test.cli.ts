@@ -193,6 +193,29 @@ describe('cli', () => {
 		assert.match(stderr, /scanned 2 links/);
 	});
 
+	it('preserves commas in skip character classes and repetitions', async () => {
+		const { stdout } = await execa(node, [
+			linkinator,
+			'test/fixtures/basic',
+			'--skip',
+			'never,exam[p,q]{1,2}le',
+			'--verbosity',
+			'INFO',
+		]);
+		assert.match(stripAnsi(stdout), /\[SKP\].*example\.invalid/);
+	});
+
+	it('should fail when a --skip pattern is not a valid regular expression', async () => {
+		const response = await execa(
+			node,
+			[linkinator, 'test/fixtures/basic', '--skip', '*.pdf'],
+			{ reject: false },
+		);
+		assert.strictEqual(response.exitCode, 1);
+		assert.match(stripAnsi(response.stderr), /Invalid pattern "\*\.pdf"/);
+		assert.notMatch(stripAnsi(response.stderr), /Successfully scanned/);
+	});
+
 	it('should provide CSV if asked nicely', async () => {
 		const response = await execa(node, [
 			linkinator,
@@ -613,7 +636,7 @@ describe('cli', () => {
 			'--verbosity',
 			'INFO',
 			'--skip-fragment',
-			'^code/',
+			'^c[o,x]{1,2}de/',
 			'--skip-fragment',
 			'^show-examples$,^/,^!/,^encoded\\sstate$,^missing-section$',
 		]);

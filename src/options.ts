@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { glob } from 'glob';
+import type { RedirectTarget } from './request.js';
 
 export type UrlRewriteExpression = {
 	pattern: RegExp;
@@ -41,9 +42,12 @@ export type CheckOptions = {
 };
 
 export type InternalCheckOptions = {
+	linksToSkip?: Exclude<CheckOptions['linksToSkip'], string[]>;
+	fragmentsToSkip?: Exclude<CheckOptions['fragmentsToSkip'], string[]>;
+	processRedirectTarget?: (url: string) => Promise<RedirectTarget>;
 	syntheticServerRoot?: string;
 	staticHttpServerHost?: string;
-} & CheckOptions;
+} & Omit<CheckOptions, 'linksToSkip' | 'fragmentsToSkip'>;
 
 export const DEFAULT_USER_AGENT =
 	'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -87,6 +91,38 @@ export async function findCommonPathRoot(
 	return commonRoot;
 }
 
+// Snapshot the rules before the first await so caller mutations cannot change a scan.
+function compileSkipPatterns<
+	T extends (value: string, url: string) => Promise<boolean>,
+>(
+	optionName: 'linksToSkip' | 'fragmentsToSkip',
+	patterns: string[] | T | undefined,
+) {
+	if (patterns === undefined || typeof patterns === 'function') return patterns;
+	if (
+		!Array.isArray(patterns) ||
+		patterns.some((pattern) => typeof pattern !== 'string')
+	) {
+		throw new TypeError(
+			`'${optionName}' must be an array of regular expression strings or a function.`,
+		);
+	}
+	if (!patterns.length) return undefined;
+	const rules = patterns.map((pattern) => {
+		try {
+			// Patterns are intentional regex source from the operator's CLI,
+			// config or API options. Crawled URLs are only ever match subjects.
+			return new RegExp(pattern);
+		} catch (error) {
+			throw new Error(
+				`Invalid pattern "${pattern}" in '${optionName}'. Skip patterns are regular expressions, not globs.`,
+				{ cause: error },
+			);
+		}
+	});
+	return async (value: string) => rules.some((rule) => rule.test(value));
+}
+
 /**
  * Validate the provided flags all work with each other.
  * @param options CheckOptions passed in from the CLI (or API)
@@ -94,7 +130,14 @@ export async function findCommonPathRoot(
 export async function processOptions(
 	options_: CheckOptions,
 ): Promise<InternalCheckOptions> {
-	const options: InternalCheckOptions = { ...options_ };
+	const options: InternalCheckOptions = {
+		...options_,
+		linksToSkip: compileSkipPatterns('linksToSkip', options_.linksToSkip),
+		fragmentsToSkip: compileSkipPatterns(
+			'fragmentsToSkip',
+			options_.fragmentsToSkip,
+		),
+	};
 	// Ensure at least one path is provided
 	if (options.path.length === 0) {
 		throw new Error('At least one path must be provided');
