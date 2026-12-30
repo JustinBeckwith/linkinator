@@ -4,7 +4,7 @@ import process from 'node:process';
 import chalk from 'chalk';
 import meow from 'meow';
 import packageJson from '../package.json' with { type: 'json' };
-import { type Flags, getConfig } from './config.js';
+import { type Flags, getConfig, parseSkipPatterns } from './config.js';
 import {
 	type CheckOptions,
 	LinkChecker,
@@ -373,6 +373,8 @@ async function main() {
 		markdown: flags.markdown,
 		checkCss: flags.checkCss,
 		checkFragments: flags.checkFragments,
+		linksToSkip: parseSkipPatterns(flags.skip),
+		fragmentsToSkip: parseSkipPatterns(flags.skipFragment),
 		concurrency: Number(flags.concurrency),
 		serverRoot: flags.serverRoot,
 		directoryListing: flags.directoryListing,
@@ -387,34 +389,6 @@ async function main() {
 		userAgent: flags.userAgent,
 		headers,
 	};
-	if (flags.skip) {
-		if (typeof flags.skip === 'string') {
-			options.linksToSkip = flags.skip.split(/[\s,]+/).filter(Boolean);
-		} else if (Array.isArray(flags.skip)) {
-			// With `isMultiple` enabled in meow, a comma delimeted list will still
-			// be passed as an array, but with a single element that still needs to
-			// be split.
-			options.linksToSkip = [];
-			for (const skip of flags.skip) {
-				const rules = skip.split(/[\s,]+/).filter(Boolean);
-				options.linksToSkip.push(...rules);
-			}
-		}
-	}
-
-	if (flags.skipFragment) {
-		if (typeof flags.skipFragment === 'string') {
-			options.fragmentsToSkip = flags.skipFragment
-				.split(/[\s,]+/)
-				.filter(Boolean);
-		} else if (Array.isArray(flags.skipFragment)) {
-			options.fragmentsToSkip = [];
-			for (const skipFragment of flags.skipFragment) {
-				const rules = skipFragment.split(/[\s,]+/).filter(Boolean);
-				options.fragmentsToSkip.push(...rules);
-			}
-		}
-	}
 
 	if (flags.urlRewriteExpressions) {
 		options.urlRewriteExpressions = flags.urlRewriteExpressions.map(

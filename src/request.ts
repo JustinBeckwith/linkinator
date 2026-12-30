@@ -109,21 +109,20 @@ export async function makeRequest(
 			return result;
 		}
 
+		// Release the response even if resolving the target or running the policy fails.
+		await drainStream(result.body);
 		const resolvedTargetUrl = new URL(location, currentUrl).href;
 		const target = await processRedirectTarget(resolvedTargetUrl);
 		if (target.shouldSkip) {
-			await drainStream(result.body);
 			return { ...result, body: undefined, redirectSkipped: target.url };
 		}
 		if (redirectCount >= 20) {
-			await drainStream(result.body);
 			throw new TypeError('redirect count exceeded');
 		}
 
 		if (new URL(currentUrl).origin !== new URL(target.url).origin) {
 			currentHeaders = stripSensitiveHeaders(currentHeaders);
 		}
-		await drainStream(result.body);
 		currentUrl = target.url;
 	}
 }
