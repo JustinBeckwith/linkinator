@@ -21,6 +21,7 @@ export type CheckOptions = {
 	markdown?: boolean;
 	linksToSkip?: string[] | ((link: string) => Promise<boolean>);
 	serverRoot?: string;
+	basePath?: string;
 	directoryListing?: boolean;
 	cleanUrls?: boolean;
 	retry?: boolean;

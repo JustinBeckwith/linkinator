@@ -341,6 +341,7 @@ export class LinkChecker extends EventEmitter {
 			let { port } = options;
 			server = await startWebServer({
 				root: options.serverRoot ?? '',
+				basePath: options.basePath,
 				port,
 				host: STATIC_SERVER_HOST,
 				markdown: options.markdown,

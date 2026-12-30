@@ -355,6 +355,37 @@ describe('server without cleanUrls', () => {
 	});
 });
 
+describe('server base path', () => {
+	let server: Server;
+	let rootUrl: string;
+	beforeAll(async () => {
+		server = await startWebServer({
+			root: 'test/fixtures/server',
+			basePath: '/v2',
+		});
+		const addr = server.address() as AddressInfo;
+		rootUrl = `http://127.0.0.1:${addr.port}`;
+	});
+	afterAll(async () => {
+		await stopWebServer(server);
+	});
+
+	it('serves a file under the base path from the local root', async () => {
+		const response = await undiciFetch(`${rootUrl}/v2/`);
+		assert.strictEqual(response.status, 200);
+		assert.strictEqual(
+			await response.text(),
+			fs.readFileSync('test/fixtures/server/index.html', 'utf8'),
+		);
+	});
+
+	it('does not serve the same file without the base path', async () => {
+		const response = await undiciFetch(`${rootUrl}/`);
+		assert.strictEqual(response.status, 404);
+		await response.text();
+	});
+});
+
 describe('server root containment', () => {
 	let server: Server;
 	let rootUrl: string;
