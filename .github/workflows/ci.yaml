@@ -71,7 +71,20 @@ jobs:
       - run: npm ci
       - run: npm run docs-test
   standalone-globs:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: bun
+            binary: linkinator-linux
+          - os: windows-latest
+            target: bun-windows
+            binary: linkinator-win.exe
+          - os: macos-latest
+            target: bun-darwin
+            binary: linkinator-macos
+    runs-on: ${{ matrix.os }}
     permissions:
       contents: read
     steps:
@@ -84,7 +97,7 @@ jobs:
         with:
           bun-version: latest
       - run: npm ci
-      - run: bun build ./build/src/cli.js --compile --minify --sourcemap --outfile ./build/linkinator
+      - run: bun build ./build/src/cli.js --compile --minify --sourcemap --target=${{ matrix.target }} --outfile ./build/${{ matrix.binary }}
       - run: npm test -- --run test/test.glob.ts
         env:
-          LINKINATOR_BINARY: ${{ github.workspace }}/build/linkinator
+          LINKINATOR_BINARY: ${{ github.workspace }}/build/${{ matrix.binary }}
