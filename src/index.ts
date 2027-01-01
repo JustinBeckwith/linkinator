@@ -13,6 +13,7 @@ import {
 import {
 	type CheckOptions,
 	type InternalCheckOptions,
+	isHttpPath,
 	processOptions,
 	type StatusCodeAction,
 } from './options.js';
@@ -336,7 +337,7 @@ export class LinkChecker extends EventEmitter {
 		}
 
 		let server: http.Server | undefined;
-		const hasHttpPaths = options.path.find((x) => x.startsWith('http'));
+		const hasHttpPaths = options.path.some(isHttpPath);
 		if (!hasHttpPaths) {
 			let { port } = options;
 			server = await startWebServer({
