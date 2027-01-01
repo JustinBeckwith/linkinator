@@ -52,6 +52,11 @@ export type InternalCheckOptions = {
 export const DEFAULT_USER_AGENT =
 	'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
+/** @internal Determine whether an input path is an HTTP(S) URL. */
+export function isHttpPath(input: string): boolean {
+	return /^https?:\/\//i.test(input);
+}
+
 /** @internal */
 export async function findCommonPathRoot(
 	paths: string[],
@@ -160,7 +165,7 @@ export async function processOptions(
 	// must all be filesystem paths, or HTTP paths.
 	let isUrlType: boolean | undefined;
 	for (const path of options.path) {
-		const innerIsUrlType = path.startsWith('http');
+		const innerIsUrlType = isHttpPath(path);
 		if (isUrlType === undefined) {
 			isUrlType = innerIsUrlType;
 		} else if (innerIsUrlType !== isUrlType) {
