@@ -46,6 +46,14 @@ describe('linkinator', () => {
 		setGlobalDispatcher(originalDispatcher);
 	});
 
+	it('accepts an uppercase HTTP scheme in the starting URL', async () => {
+		const mockPool = mockAgent.get('http://example.invalid');
+		mockPool.intercept({ path: '/', method: 'GET' }).reply(200, '');
+		const results = await check({ path: 'HTTP://example.invalid/' });
+		expect(results.passed).toBe(true);
+		expect(results.links[0].url).toBe('http://example.invalid/');
+	});
+
 	it('should perform a basic shallow scan', async () => {
 		const mockPool = mockAgent.get('http://example.invalid');
 		mockPool.intercept({ path: '/', method: 'HEAD' }).reply(200, '');

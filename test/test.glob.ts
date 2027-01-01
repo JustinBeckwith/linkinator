@@ -49,6 +49,17 @@ describe('CLI glob expansion', () => {
 		await rm(root, { recursive: true, force: true });
 	});
 
+	it.each([
+		'http-guide.md',
+		'./http-guide.md',
+	])('checks local files whose name starts with http (%s)', async (input) => {
+		await writeFile(path.join(site, 'http-guide.md'), broken);
+		await expectScan(site, input, {
+			'http-guide.md': 200,
+			'missing.html': 404,
+		});
+	});
+
 	it('checks symlinked directories matched before a globstar', async () => {
 		const shared = path.join(root, 'shared');
 		await mkdir(shared);
